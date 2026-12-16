@@ -4,6 +4,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
+const jobAnalysisRoutes = require('./routes/jobAnalysis.routes');
 
 const app = express();
 
@@ -44,6 +45,8 @@ app.get('/api/health', (req, res) => {
         timestamp: new Date()
     });
 });
+
+app.use('/api/job-analysis', jobAnalysisRoutes);
 
 const PORT = process.env.PORT || 5000;
 
