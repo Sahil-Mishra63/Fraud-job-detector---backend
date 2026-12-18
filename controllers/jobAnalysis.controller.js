@@ -2,52 +2,179 @@
 const analyzeJob = async (req, res) => {
   try {
     const {
-      jobTitle,
-      companyName,
-      jobDescription,
-      jobLocation,
-      employmentType,
-      salaryRange,
-      requiredSkills,
+      title,
+      location,
+      department,
+      employment_type,
+      salary_range,
+      salary,
+      experience_years,
+      required_education,
+      industry,
+      function: jobFunction,
+      company_profile,
+      description,
+      requirements,
       benefits,
-      companyWebsite,
-      recruiterEmail,
-      applicationInstructions
+      employer_requests_fee,
+      fee_amount_inr,
+      telecommuting,
+      has_company_logo,
+      has_questions
     } = req.body;
 
-    if (!jobTitle || !companyName || !jobDescription) {
+    if (
+      typeof title !== 'string' ||
+      !title.trim() ||
+      typeof description !== 'string' ||
+      !description.trim()
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Job title, company name and job description are required.'
+        message: 'Job title and job description are required.'
       });
     }
 
-    const jobData = {
-      jobTitle: jobTitle.trim(),
-      companyName: companyName.trim(),
-      jobDescription: jobDescription.trim(),
-      jobLocation,
-      employmentType,
-      salaryRange,
-      requiredSkills,
+    if (typeof employer_requests_fee !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        message: 'Please specify whether the employer requests a recruitment fee.'
+      });
+    }
+
+    const salaryValue = salary === null || salary === undefined || salary === '' ? null : Number(salary);
+
+    if (salaryValue !== null && (!Number.isFinite(salaryValue) || salaryValue < 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid monthly salary amount.'
+      });
+    }
+
+    const experienceValue = experience_years === null || experience_years === undefined || experience_years === '' ? 0 : Number(experience_years);
+
+    if (!Number.isFinite(experienceValue) || experienceValue < 0 || experienceValue > 60) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter valid years of experience (0–60).'
+      });
+    }
+
+    const feeValue = employer_requests_fee ? Number(fee_amount_inr) : 0;
+
+    if (employer_requests_fee && (!Number.isFinite(feeValue) || feeValue <= 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid recruitment fee amount.'
+      });
+    }
+
+    const jobDetails = {
+      title: title.trim(),
+      location,
+      department,
+      employment_type,
+
+      salary_range,
+      salary: salaryValue,
+      experience_years: experienceValue,
+
+      required_education,
+      industry,
+      function: jobFunction,
+
+      company_profile,
+      description: description.trim(),
+      requirements,
       benefits,
-      companyWebsite,
-      recruiterEmail,
-      applicationInstructions
+
+      employer_requests_fee,
+      fee_amount_inr: feeValue,
+
+      telecommuting,
+      has_company_logo,
+      has_questions
     };
+
+    const mlPayload = {
+      title: jobDetails.title,
+      company_profile: company_profile || '',
+      description: jobDetails.description,
+      requirements: requirements || '',
+      benefits: benefits || '',
+
+      salary: salaryValue,
+      experience_years: experienceValue,
+
+      employer_requests_fee,
+      fee_amount_inr: feeValue
+    };
+
+    const mlApiUrl = process.env.ML_API_URL || 'http://localhost:8000';
+
+    const mlResponse = await fetch(
+      `${mlApiUrl}/api/job-analysis`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(mlPayload),
+        signal: AbortSignal.timeout(30000)
+      }
+    );
+
+    let mlResult;
+
+    try {
+      mlResult = await mlResponse.json();
+    } catch {
+      console.error('ML service returned an invalid response.');
+
+      return res.status(502).json({
+        success: false,
+        message: 'Invalid response received from the ML service.'
+      });
+    }
+
+    if (!mlResponse.ok || mlResult.success === false) {
+      console.error('ML service error:', mlResult);
+
+      return res.status(502).json({
+        success: false,
+        message: 'The ML service could not analyze this job posting.'
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      message: 'Job details received successfully.',
-      data: jobData
+      message: 'Job analysis completed successfully.',
+      data: {
+        jobDetails,
+        analysis: mlResult
+      }
     });
 
   } catch (error) {
     console.error('Job analysis error:', error);
 
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+      return res.status(504).json({
+        success: false,
+        message: 'Job analysis timed out. Please try again.'
+      });
+    }
+
+    if (error.cause?.code === 'ECONNREFUSED' || error.code === 'ECONNREFUSED') {
+      return res.status(503).json({
+        success: false,
+        message: 'ML service is unavailable. Please try again later.'
+      });
+    }
+
     return res.status(500).json({
       success: false,
-      message: 'Something went wrong while processing the job details.'
+      message: 'Something went wrong while analyzing the job.'
     });
   }
 };
