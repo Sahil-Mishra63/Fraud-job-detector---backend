@@ -1,4 +1,7 @@
 
+const JobAnalysis = require('../models/jobAnalysis.model');
+const mongoose = require('mongoose');
+
 const analyzeJob = async (req, res) => {
   try {
     const {
@@ -42,27 +45,47 @@ const analyzeJob = async (req, res) => {
       });
     }
 
-    const salaryValue = salary === null || salary === undefined || salary === '' ? null : Number(salary);
+    const salaryValue =
+      salary === null || salary === undefined || salary === ''
+        ? null
+        : Number(salary);
 
-    if (salaryValue !== null && (!Number.isFinite(salaryValue) || salaryValue < 0)) {
+    if (
+      salaryValue !== null &&
+      (!Number.isFinite(salaryValue) || salaryValue < 0)
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Please enter a valid monthly salary amount.'
       });
     }
 
-    const experienceValue = experience_years === null || experience_years === undefined || experience_years === '' ? 0 : Number(experience_years);
+    const experienceValue =
+      experience_years === null ||
+      experience_years === undefined ||
+      experience_years === ''
+        ? 0
+        : Number(experience_years);
 
-    if (!Number.isFinite(experienceValue) || experienceValue < 0 || experienceValue > 60) {
+    if (
+      !Number.isFinite(experienceValue) ||
+      experienceValue < 0 ||
+      experienceValue > 60
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Please enter valid years of experience (0–60).'
       });
     }
 
-    const feeValue = employer_requests_fee ? Number(fee_amount_inr) : 0;
+    const feeValue = employer_requests_fee
+      ? Number(fee_amount_inr)
+      : 0;
 
-    if (employer_requests_fee && (!Number.isFinite(feeValue) || feeValue <= 0)) {
+    if (
+      employer_requests_fee &&
+      (!Number.isFinite(feeValue) || feeValue <= 0)
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Please enter a valid recruitment fee amount.'
@@ -74,23 +97,18 @@ const analyzeJob = async (req, res) => {
       location,
       department,
       employment_type,
-
       salary_range,
       salary: salaryValue,
       experience_years: experienceValue,
-
       required_education,
       industry,
       function: jobFunction,
-
       company_profile,
       description: description.trim(),
       requirements,
       benefits,
-
       employer_requests_fee,
       fee_amount_inr: feeValue,
-
       telecommuting,
       has_company_logo,
       has_questions
@@ -102,15 +120,14 @@ const analyzeJob = async (req, res) => {
       description: jobDetails.description,
       requirements: requirements || '',
       benefits: benefits || '',
-
       salary: salaryValue,
       experience_years: experienceValue,
-
       employer_requests_fee,
       fee_amount_inr: feeValue
     };
 
-    const mlApiUrl = process.env.ML_API_URL || 'http://localhost:8000';
+    const mlApiUrl =
+      process.env.ML_API_URL || 'http://localhost:8000';
 
     const mlResponse = await fetch(
       `${mlApiUrl}/api/job-analysis`,
@@ -146,26 +163,41 @@ const analyzeJob = async (req, res) => {
       });
     }
 
+    // Save the analysis under the authenticated user's ID.
+    const savedAnalysis = await JobAnalysis.create({
+      user: req.user._id,
+      jobDetails,
+      analysis: mlResult
+    });
+
     return res.status(200).json({
       success: true,
       message: 'Job analysis completed successfully.',
       data: {
-        jobDetails,
-        analysis: mlResult
+        id: savedAnalysis._id,
+        jobDetails: savedAnalysis.jobDetails,
+        analysis: savedAnalysis.analysis,
+        createdAt: savedAnalysis.createdAt
       }
     });
 
   } catch (error) {
     console.error('Job analysis error:', error);
 
-    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+    if (
+      error.name === 'TimeoutError' ||
+      error.name === 'AbortError'
+    ) {
       return res.status(504).json({
         success: false,
         message: 'Job analysis timed out. Please try again.'
       });
     }
 
-    if (error.cause?.code === 'ECONNREFUSED' || error.code === 'ECONNREFUSED') {
+    if (
+      error.cause?.code === 'ECONNREFUSED' ||
+      error.code === 'ECONNREFUSED'
+    ) {
       return res.status(503).json({
         success: false,
         message: 'ML service is unavailable. Please try again later.'
@@ -179,4 +211,50 @@ const analyzeJob = async (req, res) => {
   }
 };
 
-module.exports = { analyzeJob };
+const getAnalysisById = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid analysis ID.'
+      });
+    }
+
+    // Only allow the logged-in user to access their own report.
+    const savedAnalysis = await JobAnalysis.findOne({
+      _id: id,
+      user: req.user._id
+    });
+
+    if (!savedAnalysis) {
+      return res.status(404).json({
+        success: false,
+        message: 'Analysis report not found.'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Analysis report retrieved successfully.',
+      data: {
+        id: savedAnalysis._id,
+        jobDetails: savedAnalysis.jobDetails,
+        analysis: savedAnalysis.analysis,
+        createdAt: savedAnalysis.createdAt
+      }
+    });
+
+  } catch (error) {
+    console.error('Get analysis error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to retrieve the analysis report.'
+    });
+  }
+};
+
+module.exports = { analyzeJob, getAnalysisById };
+

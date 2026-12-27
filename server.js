@@ -6,6 +6,8 @@ const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 const jobAnalysisRoutes = require('./routes/jobAnalysis.routes');
 const authRoutes = require('./routes/auth.routes');
+const dashboardRoutes = require('./routes/dashboard.routes');
+const adminRoutes = require('./routes/admin.routes');
 
 const app = express();
 
@@ -49,6 +51,8 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/job-analysis', jobAnalysisRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/admin', adminRoutes);
 
 const PORT = process.env.PORT || 5000;
 
