@@ -15,8 +15,22 @@ const app = express();
 app.use(helmet());
 
 // Frontend communication
+const allowedOrigins = [
+    'http://localhost:4200',
+    'https://safe-job-beryl.vercel.app',
+    'https://safe-job-frontend.onrender.com'
+];
+
 app.use(cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:4200'
+    origin: function (origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 // Request body parsing
